@@ -1,0 +1,4 @@
+Name: Hem Kumar Paudel
+Age: 22
+Country: Nepal
+Goals: Learn HTML, Learn CSS, Learn JavaScript, Build AI Agents

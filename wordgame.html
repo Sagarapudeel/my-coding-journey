@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CRYPTIC TITANS: WORD WAR</title>
+    <style>
+        :root {
+            --p1-neon: #00d2ff;
+            --p2-neon: #ff0055;
+            --gold: #ffcc00;
+        }
+
+        body {
+            margin: 0; background: #050508; color: white;
+            font-family: 'Segoe UI', Impact, sans-serif; overflow: hidden;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        #timer { font-size: 3.5rem; font-weight: 900; color: #ff3e3e; margin-top: 10px; }
+
+        /* The Tug-of-War Track */
+        .track {
+            width: 100vw; height: 180px; background: rgba(255,255,255,0.02);
+            margin: 20px 0; position: relative; display: flex; align-items: center;
+            border-top: 2px solid #222; border-bottom: 2px solid #222;
+        }
+
+        #rope-anchor {
+            position: absolute; left: 50%; transform: translateX(-50%);
+            padding: 15px 40px; background: #fff; color: #000;
+            font-size: 2.5rem; font-weight: 900; border-radius: 15px;
+            box-shadow: 0 0 40px rgba(255,255,255,0.3);
+            transition: left 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            letter-spacing: 8px; text-align: center;
+        }
+
+        .zone { position: absolute; width: 15%; height: 100%; top: 0; opacity: 0.2; }
+        .p1-win-zone { left: 0; background: var(--p1-neon); border-right: 4px dashed white; }
+        .p2-win-zone { right: 0; background: var(--p2-neon); border-left: 4px dashed white; }
+
+        /* Combat Stations */
+        .arena { display: flex; width: 95vw; gap: 30px; }
+        .station {
+            flex: 1; background: #111; border-radius: 30px; padding: 25px;
+            text-align: center; border-bottom: 6px solid #333; transition: 0.2s;
+        }
+        .p1-side { border-color: var(--p1-neon); }
+        .p2-side { border-color: var(--p2-neon); }
+
+        .score-val { font-size: 2rem; font-weight: bold; margin-bottom: 10px; }
+        
+        input {
+            width: 80%; padding: 15px; font-size: 2rem; border-radius: 12px;
+            border: none; background: #000; color: #fff; text-align: center;
+            outline: none; text-transform: uppercase;
+        }
+
+        .used-letters { font-size: 0.8rem; color: #444; margin-top: 10px; letter-spacing: 2px; }
+        
+        #overlay {
+            position: fixed; inset: 0; background: #000; z-index: 1000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .start-btn {
+            padding: 20px 60px; font-size: 2rem; background: white; color: black;
+            border: none; border-radius: 50px; cursor: pointer; font-weight: 900;
+        }
+    </style>
+</head>
+<body id="bg">
+
+<div id="overlay">
+    <h1 style="font-size: 4rem; letter-spacing: 12px; margin: 0;">CRYPTIC TITANS</h1>
+    <p style="color: #666; margin-bottom: 30px;">GUESS THE WORD. DRAG THE ANCHOR.</p>
+    <button class="start-btn" onclick="initGame()">DEPLOY ⚔️</button>
+    <div style="margin-top: 30px; color: #444; font-size: 0.8rem;">
+        P1: MAIN KEYBOARD + ENTER | P2: MAIN KEYBOARD + NUMPAD ENTER
+    </div>
+</div>
+
+<div id="timer">03:00</div>
+
+<div class="track">
+    <div class="zone p1-win-zone"></div>
+    <div class="zone p2-win-zone"></div>
+    <div id="rope-anchor">_ _ _ _</div>
+</div>
+
+<div class="arena">
+    <div class="station p1-side" id="p1-station">
+        <h2 style="color:var(--p1-neon)">COLOSSUS (P1)</h2>
+        <div class="score-val" id="p1-wins">WINS: 0</div>
+        <input type="text" id="p1-input" maxlength="1" placeholder="?">
+        <div class="used-letters" id="p1-used">HISTORY: -</div>
+    </div>
+
+    <div class="station p2-side" id="p2-station">
+        <h2 style="color:var(--p2-neon)">RAVENGE (P2)</h2>
+        <div class="score-val" id="p2-wins">WINS: 0</div>
+        <input type="text" id="p2-input" maxlength="1" placeholder="?">
+        <div class="used-letters" id="p2-used">HISTORY: -</div>
+    </div>
+</div>
+
+<script>
+// --- OFFLINE AUDIO ---
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function beep(f, d, t='sine') {
+    const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+    o.type = t; o.frequency.value = f; g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + d);
+    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + d);
+}
+
+// --- WORD DATA ---
+const words = ["TITAN", "BATTLE", "GHOST", "KNIGHT", "DRAGON", "SWORD", "ARCADE", "WINNER", "STRIKE", "MASTER", "STORM"];
+let secretWord = "", displayWord = [], usedLetters = [];
+let gameActive = false, timeLeft = 180, ropePos = 50, p1Score = 0, p2Score = 0;
+
+function initGame() {
+    audioCtx.resume();
+    document.getElementById('overlay').style.display = 'none';
+    gameActive = true;
+    newRound();
+
+    const clock = setInterval(() => {
+        timeLeft--;
+        let m = Math.floor(timeLeft / 60), s = timeLeft % 60;
+        document.getElementById('timer').innerText = `${m}:${s < 10 ? '0'+s : s}`;
+        if(timeLeft <= 0) { clearInterval(clock); gameActive = false; finish(); }
+    }, 1000);
+}
+
+function newRound() {
+    secretWord = words[Math.floor(Math.random() * words.length)].toUpperCase();
+    displayWord = Array(secretWord.length).fill("_");
+    usedLetters = [];
+    ropePos = 50;
+    updateUI();
+    beep(400, 0.3);
+}
+
+function updateUI() {
+    document.getElementById('rope-anchor').innerText = displayWord.join(" ");
+    document.getElementById('rope-anchor').style.left = ropePos + "%";
+    document.getElementById('p1-wins').innerText = `WINS: ${p1Score}`;
+    document.getElementById('p2-wins').innerText = `WINS: ${p2Score}`;
+}
+
+window.addEventListener('keydown', (e) => {
+    if(!gameActive) return;
+    if(e.key === "Enter") {
+        const player = (e.location === 3) ? 2 : 1;
+        processGuess(player);
+    }
+});
+
+function processGuess(p) {
+    const input = document.getElementById(`p${p}-input`);
+    const letter = input.value.toUpperCase();
+    input.value = "";
+    
+    if(!letter || usedLetters.includes(letter)) return;
+    usedLetters.push(letter);
+    document.getElementById(`p${p}-used`).innerText += " " + letter;
+
+    if(secretWord.includes(letter)) {
+        // Correct Guess
+        beep(800, 0.2, 'triangle');
+        for(let i=0; i<secretWord.length; i++) {
+            if(secretWord[i] === letter) displayWord[i] = letter;
+        }
+        // Pull rope toward player
+        if(p === 1) ropePos -= 8; else ropePos += 8;
+    } else {
+        // Wrong Guess
+        beep(150, 0.1, 'sawtooth');
+        // Rope pulls AWAY from player
+        if(p === 1) ropePos += 5; else ropePos -= 5;
+    }
+
+    updateUI();
+    checkWinCondition();
+}
+
+function checkWinCondition() {
+    // Check if word complete
+    if(!displayWord.includes("_")) {
+        // The one who guessed the last letter gets a massive pull
+        // But we'll just reset for speed
+        beep(1200, 0.5, 'square');
+        setTimeout(newRound, 1000);
+        return;
+    }
+
+    // Check Tug-of-war zones
+    if(ropePos <= 10) {
+        p1Score++; beep(1000, 0.8, 'sine'); newRound();
+    } else if(ropePos >= 90) {
+        p2Score++; beep(1000, 0.8, 'sine'); newRound();
+    }
+}
+
+function finish() {
+    const msg = p1Score > p2Score ? "COLOSSUS WINS!" : p2Score > p1Score ? "RAVENGE WINS!" : "DRAW!";
+    alert(`TIME UP!\n\n${msg}\nFinal Rounds: ${p1Score} - ${p2Score}`);
+    location.reload();
+}
+</script>
+</body>
+</html>

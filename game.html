@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>TITAN WARS: DUAL ENGINE</title>
+    <style>
+        :root {
+            --p1-color: #00d2ff;
+            --p2-color: #9d50bb;
+            --bg-dark: #05070a;
+            --shake-intensity: 5px;
+        }
+
+        body {
+            margin: 0; background-color: var(--bg-dark); color: white;
+            font-family: 'Segoe UI', Impact, sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; overflow: hidden; transition: background 0.1s;
+        }
+
+        /* Shake Animation */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            20% { transform: translate(-3px, 0px) rotate(-1deg); }
+            40% { transform: translate(3px, 2px) rotate(1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            80% { transform: translate(3px, 1px) rotate(-1deg); }
+            100% { transform: translate(1px, -2px) rotate(0deg); }
+        }
+        .shake-effect { animation: shake 0.3s; }
+
+        #timer {
+            font-size: 5rem; font-weight: 900; color: #ff3e3e; margin: 0;
+            text-shadow: 0 0 20px rgba(255, 62, 62, 0.4);
+        }
+
+        .arena { display: flex; width: 95vw; gap: 30px; z-index: 10; }
+
+        .hero-card {
+            flex: 1; background: linear-gradient(145deg, #16181d, #090a0c);
+            border: 3px solid #333; border-radius: 40px; padding: 40px 20px;
+            text-align: center; position: relative; transition: 0.2s;
+        }
+
+        .p1-side { border-color: var(--p1-color); }
+        .p2-side { border-color: var(--p2-color); }
+
+        .score-val { font-size: 7rem; font-weight: 900; margin: 0; line-height: 1; }
+        .p1-side .score-val { color: var(--p1-color); }
+        .p2-side .score-val { color: var(--p2-color); }
+
+        .input-display {
+            background: rgba(0,0,0,0.7); font-size: 4rem; margin: 20px auto;
+            width: 220px; border-radius: 15px; border: 1px solid #444;
+            color: #ffa502; height: 1.3em; display: flex; align-items: center; justify-content: center;
+        }
+
+        .feedback-msg { 
+            font-size: 1.5rem; font-weight: bold; height: 40px; 
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+
+        /* Start Overlay */
+        #overlay {
+            position: fixed; inset: 0; background: var(--bg-dark);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100;
+        }
+
+        .btn-start {
+            padding: 20px 60px; font-size: 2rem; cursor: pointer;
+            background: white; color: black; border: none; border-radius: 50px;
+            font-weight: 900; transition: 0.3s;
+        }
+
+        .controls-map { margin-top: 30px; color: #555; text-align: center; font-size: 0.9rem; }
+    </style>
+</head>
+<body id="main-body">
+
+<div id="overlay">
+    <h1 style="font-size: 3.5rem; letter-spacing: 8px; margin: 0;">TITAN WARS</h1>
+    <p style="color: #666; margin-bottom: 30px;">DIFFERENT NUMBERS. SAME CLOCK. TOTAL WAR.</p>
+    
+    <select id="diff-lvl" style="padding: 15px; margin-bottom: 20px; border-radius: 10px;">
+        <option value="20">EASY (1-20)</option>
+        <option value="100" selected>MEDIUM (1-100)</option>
+        <option value="500">HARD (1-500)</option>
+    </select>
+
+    <button class="btn-start" onclick="beginBattle()">START BATTLE ⚔️</button>
+    <div class="controls-map">
+        PLAYER 1: TOP NUMBERS + ENTER | PLAYER 2: NUMPAD + NUMPAD ENTER
+    </div>
+</div>
+
+<p id="timer">03:00</p>
+
+<div class="arena">
+    <div class="hero-card p1-side" id="p1-card">
+        <h2 style="color: var(--p1-color); margin: 0;">COLOSSUS (P1)</h2>
+        <div class="score-val" id="p1-score">0</div>
+        <div class="input-display" id="p1-view">-</div>
+        <div class="feedback-msg" id="p1-feedback">READY</div>
+    </div>
+
+    <div class="hero-card p2-side" id="p2-card">
+        <h2 style="color: var(--p2-color); margin: 0;">RAVENGE (P2)</h2>
+        <div class="score-val" id="p2-score">0</div>
+        <div class="input-display" id="p2-view">-</div>
+        <div class="feedback-msg" id="p2-feedback">READY</div>
+    </div>
+</div>
+
+<script>
+// --- AUDIO ENGINE ---
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playTone(freq, duration, type, vol = 0.1) {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + duration);
+}
+
+// Background War Drum Logic
+function startWarDrums() {
+    setInterval(() => {
+        if (!gameActive) return;
+        let speed = (timeLeft < 30) ? 400 : 800;
+        playTone(60, 0.4, 'sine', 0.2); // Drum beat
+    }, 800);
+}
+
+// --- GAME STATE ---
+let p1Score = 0, p2Score = 0, p1Target, p2Target, timeLeft = 180, gameActive = false;
+let p1Input = "", p2Input = "", maxRange = 100;
+
+function beginBattle() {
+    audioCtx.resume();
+    maxRange = parseInt(document.getElementById('diff-lvl').value);
+    document.getElementById('overlay').style.display = 'none';
+    
+    // Set separate targets
+    p1Target = Math.floor(Math.random() * maxRange) + 1;
+    p2Target = Math.floor(Math.random() * maxRange) + 1;
+    
+    gameActive = true;
+    startWarDrums();
+
+    const gameClock = setInterval(() => {
+        timeLeft--;
+        let m = Math.floor(timeLeft / 60), s = timeLeft % 60;
+        document.getElementById('timer').innerText = `${m}:${s < 10 ? '0'+s : s}`;
+        if (timeLeft <= 0) { clearInterval(gameClock); finish(); }
+    }, 1000);
+}
+
+// --- SIMULTANEOUS KEYBOARD LISTENER ---
+window.addEventListener('keydown', (e) => {
+    if (!gameActive) return;
+
+    // PLAYER 2: NUMPAD
+    if (e.location === 3) {
+        if (e.key >= '0' && e.key <= '9') {
+            p2Input += e.key; document.getElementById('p2-view').innerText = p2Input;
+        } else if (e.key === 'Enter') validate(2);
+        else if (e.key === 'Backspace') { p2Input = ""; document.getElementById('p2-view').innerText = "-"; }
+    } 
+    // PLAYER 1: TOP ROW
+    else {
+        if (e.key >= '0' && e.key <= '9') {
+            p1Input += e.key; document.getElementById('p1-view').innerText = p1Input;
+        } else if (e.key === 'Enter') validate(1);
+        else if (e.key === 'Backspace') { p1Input = ""; document.getElementById('p1-view').innerText = "-"; }
+    }
+});
+
+function triggerShake() {
+    const body = document.getElementById('main-body');
+    body.classList.add('shake-effect');
+    setTimeout(() => body.classList.remove('shake-effect'), 300);
+}
+
+function validate(p) {
+    let inputStr = (p === 1) ? p1Input : p2Input;
+    let target = (p === 1) ? p1Target : p2Target;
+    let feedback = document.getElementById(`p${p}-feedback`);
+    let scoreEl = document.getElementById(`p${p}-score`);
+    let val = parseInt(inputStr);
+
+    if (isNaN(val)) return;
+
+    if (val === target) {
+        // WIN POINT
+        playTone(1000, 0.3, 'triangle', 0.2);
+        triggerShake();
+        if (p === 1) {
+            p1Score++; p1Target = Math.floor(Math.random() * maxRange) + 1;
+            document.getElementById('p1-score').innerText = p1Score;
+            p1Input = ""; document.getElementById('p1-view').innerText = "-";
+        } else {
+            p2Score++; p2Target = Math.floor(Math.random() * maxRange) + 1;
+            document.getElementById('p2-score').innerText = p2Score;
+            p2Input = ""; document.getElementById('p2-view').innerText = "-";
+        }
+        feedback.innerText = "⭐ BINGO!"; feedback.style.color = "#2ed573";
+    } else {
+        // WRONG GUESS - SHOW HIGH/LOW
+        playTone(150, 0.1, 'sawtooth', 0.1);
+        if (val > target) {
+            feedback.innerText = "TOO HIGH 📈"; feedback.style.color = "#ff4757";
+        } else {
+            feedback.innerText = "TOO LOW 📉"; feedback.style.color = "#ffa502";
+        }
+        // Reset current typing string for next attempt
+        if (p === 1) { p1Input = ""; document.getElementById('p1-view').innerText = "-"; }
+        else { p2Input = ""; document.getElementById('p2-view').innerText = "-"; }
+    }
+}
+
+function finish() {
+    gameActive = false;
+    const result = p1Score > p2Score ? "COLOSSUS WINS!" : p2Score > p1Score ? "RAVENGE WINS!" : "DRAW!";
+    alert(`BATTLE OVER\nScores: P1: ${p1Score} | P2: ${p2Score}\n${result}`);
+    location.reload();
+}
+</script>
+</body>
+</html>

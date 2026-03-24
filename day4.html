@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Student List</title>
+    <style>
+      body {
+        background-color: #f0f8ff;
+        font-family: Arial;
+        margin: 40px;
+      }
+      h1 { color: #1a5276; }
+      input {
+        padding: 10px;
+        font-size: 15px;
+        border: 2px solid #1a5276;
+        border-radius: 8px;
+        width: 180px;
+        margin: 4px;
+      }
+      button {
+        background-color: #1a5276;
+        color: white;
+        padding: 10px 20px;
+        border: none;
+        border-radius: 8px;
+        font-size: 15px;
+        cursor: pointer;
+        margin: 4px;
+      }
+      button:hover { background-color: #2874a6; }
+      .card {
+        background-color: #d6eaf8;
+        padding: 15px 20px;
+        border-radius: 10px;
+        margin: 10px 0;
+        max-width: 500px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .info { color: #1a5276; font-size: 17px; }
+      .label { font-weight: bold; }
+      .delete-btn {
+        background-color: #c0392b;
+        padding: 6px 12px;
+        font-size: 13px;
+      }
+      #count {
+        color: #2874a6;
+        font-size: 17px;
+        margin: 10px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Student List</h1>
+
+    <input type="text" id="nameInput" placeholder="Name" />
+    <input type="number" id="ageInput" placeholder="Age" />
+    <input type="text" id="countryInput" placeholder="Country" />
+    <button onclick="addStudent()">Add Student</button>
+    <input type="text" id="searchInput" placeholder="Search by name" />
+    <button onclick="searchStudent()">Search</button>
+
+    <p id="count"></p>
+    <div id="output"></div>
+
+    <script>
+      let students = [
+        { name: "Hem Kumar Paudel", age: 22, country: "Nepal" },
+        { name: "John Smith",       age: 25, country: "USA" },
+        { name: "Sara Sharma",      age: 20, country: "India" }
+      ]
+
+      function displayStudents() {
+        let output = document.getElementById("output")
+        output.innerHTML = ""
+
+        for (let i = 0; i < students.length; i++) {
+          let s = students[i]
+          output.innerHTML += `
+            <div class="card">
+              <div class="info">
+                <span class="label">${i + 1}. ${s.name}</span>
+                — Age: ${s.age} — Country: ${s.country}
+              </div>
+              <button class="delete-btn" onclick="deleteStudent(${i})">Delete</button>
+            </div>
+          `
+        }
+
+        document.getElementById("count").innerText =
+          "Total students: " + students.length
+      }
+
+      function addStudent() {
+        let name    = document.getElementById("nameInput").value
+        let age     = document.getElementById("ageInput").value
+        let country = document.getElementById("countryInput").value
+
+        if (name === "" || age === "" || country === "") {
+          alert("Please fill in all fields!")
+          return
+        }
+
+        let newStudent = {
+          name: name,
+          age: Number(age),
+          country: country
+        }
+
+        students.push(newStudent)
+
+        document.getElementById("nameInput").value    = ""
+        document.getElementById("ageInput").value     = ""
+        document.getElementById("countryInput").value = ""
+
+        displayStudents()
+      }
+
+      function deleteStudent(index) {
+        students.splice(index, 1)
+        displayStudents()
+      }
+      function searchStudent() {
+  let search = document.getElementById("searchInput").value
+
+  if (search === "") {
+    alert("Please type a name to search!")
+    return
+  }
+
+  for (let i = 0; i < students.length; i++) {
+    if (students[i].name === search) {
+      alert("✅ Found! Name: " + students[i].name +
+            " | Age: " + students[i].age +
+            " | Country: " + students[i].country)
+      return
+    }
+  }
+
+  alert("❌ Student not found!")
+}
+
+      displayStudents()
+    </script>
+  </body>
+</html>

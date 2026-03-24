@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>NEON STRIKE: MULTIPLAYER BLITZ</title>
+    <style>
+        :root {
+            --p1-neon: #00f2fe;
+            --p2-neon: #ff00de;
+            --bg: #050505;
+        }
+
+        body {
+            margin: 0; background: var(--bg); color: white;
+            font-family: 'Segoe UI', sans-serif; overflow: hidden;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        #ui-layer {
+            position: absolute; top: 20px; text-align: center; z-index: 100;
+            pointer-events: none;
+        }
+
+        #timer { font-size: 5rem; font-weight: 900; color: #fff; text-shadow: 0 0 20px #ff0000; margin: 0; }
+
+        .battlefield {
+            display: flex; width: 100vw; height: 100vh;
+            justify-content: space-around; align-items: flex-end;
+            padding-bottom: 50px;
+        }
+
+        .player-zone {
+            width: 40%; height: 80%; position: relative;
+            background: rgba(255,255,255,0.02); border-radius: 20px;
+            border-bottom: 10px solid #333;
+        }
+
+        .p1-zone { border-color: var(--p1-neon); box-shadow: 0 20px 50px -20px var(--p1-neon); }
+        .p2-zone { border-color: var(--p2-neon); box-shadow: 0 20px 50px -20px var(--p2-neon); }
+
+        .strike-bar {
+            position: absolute; bottom: 20px; width: 100%; height: 60px;
+            background: rgba(255,255,255,0.1); border-top: 2px dashed #fff;
+            display: flex; justify-content: space-around; align-items: center;
+        }
+
+        .lane-label { font-size: 1.5rem; font-weight: bold; opacity: 0.5; }
+
+        .core {
+            position: absolute; width: 50px; height: 50px;
+            border-radius: 50%; transform: translateX(-50%);
+            box-shadow: 0 0 20px currentColor;
+        }
+
+        .score-box { font-size: 6rem; font-weight: 900; position: absolute; top: -100px; width: 100%; text-align: center; }
+
+        /* Start Overlay */
+        #overlay {
+            position: fixed; inset: 0; background: #000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 1000;
+        }
+
+        .btn {
+            padding: 20px 60px; font-size: 2rem; cursor: pointer;
+            background: white; color: black; border: none; border-radius: 50px; font-weight: 900;
+        }
+
+        @keyframes explode {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(3); opacity: 0; }
+        }
+        .hit-anim { animation: explode 0.3s ease-out forwards; }
+    </style>
+</head>
+<body>
+
+<div id="overlay">
+    <h1 style="font-size: 4rem; letter-spacing: 15px; margin: 0;">NEON STRIKE</h1>
+    <p style="color: #666; margin-bottom: 40px;">STRIKE THE CORES AS THEY CROSS THE LINE</p>
+    <button class="btn" onclick="startGame()">INITIATE ⚡</button>
+    <div style="margin-top: 30px; display: flex; gap: 50px; color: #aaa;">
+        <div>P1: KEYS [1] [2] [3] [4]</div>
+        <div>P2: NUMPAD [7] [8] [9] [+]</div>
+    </div>
+</div>
+
+<div id="ui-layer">
+    <p id="timer">03:00</p>
+</div>
+
+<div class="battlefield">
+    <div class="player-zone p1-zone" id="p1-area">
+        <div class="score-box" style="color: var(--p1-neon)" id="p1-score">0</div>
+        <div class="strike-bar">
+            <div class="lane-label">1</div><div class="lane-label">2</div>
+            <div class="lane-label">3</div><div class="lane-label">4</div>
+        </div>
+    </div>
+
+    <div class="player-zone p2-zone" id="p2-area">
+        <div class="score-box" style="color: var(--p2-neon)" id="p2-score">0</div>
+        <div class="strike-bar">
+            <div class="lane-label">7</div><div class="lane-label">8</div>
+            <div class="lane-label">9</div><div class="lane-label">+</div>
+        </div>
+    </div>
+</div>
+
+<script>
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let gameActive = false, timeLeft = 180, p1Score = 0, p2Score = 0;
+const cores = [];
+
+// --- PROCEDURAL SOUNDS ---
+function playSfx(freq, type = 'sine', duration = 0.2) {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + duration);
+}
+
+function startGame() {
+    audioCtx.resume();
+    document.getElementById('overlay').style.display = 'none';
+    gameActive = true;
+    
+    // Background Beat
+    setInterval(() => { if(gameActive) playSfx(50, 'square', 0.1); }, 600);
+
+    // Spawn Logic
+    setInterval(() => { if(gameActive) spawnCore(1); }, 800);
+    setInterval(() => { if(gameActive) spawnCore(2); }, 850);
+
+    // Game Clock
+    const timerInt = setInterval(() => {
+        timeLeft--;
+        let m = Math.floor(timeLeft / 60), s = timeLeft % 60;
+        document.getElementById('timer').innerText = `${m}:${s < 10 ? '0'+s : s}`;
+        if(timeLeft <= 0) { gameActive = false; clearInterval(timerInt); announceWinner(); }
+    }, 1000);
+
+    requestAnimationFrame(update);
+}
+
+function spawnCore(player) {
+    const lane = Math.floor(Math.random() * 4);
+    const core = {
+        id: Date.now() + Math.random(),
+        player: player,
+        lane: lane,
+        y: -50,
+        speed: 3 + Math.random() * 4,
+        color: player === 1 ? '#00f2fe' : '#ff00de',
+        dom: document.createElement('div')
+    };
+    
+    core.dom.className = 'core';
+    core.dom.style.color = core.color;
+    core.dom.style.backgroundColor = core.color;
+    core.dom.style.left = (lane * 25 + 12.5) + '%';
+    
+    document.getElementById(`p${player}-area`).appendChild(core.dom);
+    cores.push(core);
+}
+
+function update() {
+    if (!gameActive) return;
+
+    for (let i = cores.length - 1; i >= 0; i--) {
+        const c = cores[i];
+        c.y += c.speed;
+        c.dom.style.top = c.y + 'px';
+
+        // Auto-remove if missed
+        if (c.y > 650) {
+            c.dom.remove();
+            cores.splice(i, 1);
+        }
+    }
+    requestAnimationFrame(update);
+}
+
+// --- INPUT LOGIC ---
+const P1_KEYS = ['1', '2', '3', '4'];
+const P2_KEYS = ['7', '8', '9', '+'];
+
+window.addEventListener('keydown', (e) => {
+    if (!gameActive) return;
+    
+    let player = 0, lane = -1;
+
+    if (P1_KEYS.includes(e.key)) { player = 1; lane = P1_KEYS.indexOf(e.key); }
+    if (P2_KEYS.includes(e.key)) { player = 2; lane = P2_KEYS.indexOf(e.key); }
+
+    if (player > 0) {
+        checkStrike(player, lane);
+    }
+});
+
+function checkStrike(player, lane) {
+    // Check if any core for this player/lane is in the strike zone (bottom area)
+    const strikeZoneY = 580; // Approximate Y of the dashed line
+    const margin = 50;
+
+    const targetIndex = cores.findIndex(c => 
+        c.player === player && 
+        c.lane === lane && 
+        c.y > strikeZoneY - margin && 
+        c.y < strikeZoneY + margin
+    );
+
+    if (targetIndex !== -1) {
+        const c = cores[targetIndex];
+        playSfx(400 + (player * 200), 'triangle');
+        
+        if (player === 1) p1Score += 10; else p2Score += 10;
+        document.getElementById(`p${player}-score`).innerText = (player === 1 ? p1Score : p2Score);
+        
+        c.dom.classList.add('hit-anim');
+        setTimeout(() => c.dom.remove(), 300);
+        cores.splice(targetIndex, 1);
+    } else {
+        // Miss sound
+        playSfx(100, 'sawtooth', 0.1);
+    }
+}
+
+function announceWinner() {
+    const winner = p1Score > p2Score ? "PLAYER 1 DOMINATES" : p2Score > p1Score ? "PLAYER 2 DOMINATES" : "EQUAL POWER";
+    alert(`BATTLE OVER\n${winner}\nScores: ${p1Score} - ${p2Score}`);
+    location.reload();
+}
+</script>
+</body>
+</html>

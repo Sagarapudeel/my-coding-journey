@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CYBER RUNNER: 1v1 OVERDRIVE</title>
+    <style>
+        :root { --p1: #00d2ff; --p2: #ff0055; --track: #111; }
+        body { margin: 0; background: #000; color: white; font-family: 'Arial Black', sans-serif; overflow: hidden; }
+        
+        #ui { position: fixed; top: 20px; width: 100%; text-align: center; z-index: 100; pointer-events: none; }
+        #timer { font-size: 4rem; text-shadow: 0 0 20px red; margin: 0; }
+
+        .game-container { display: flex; width: 100vw; height: 100vh; perspective: 600px; }
+        
+        /* The Track */
+        .track {
+            flex: 1; position: relative; background: var(--track);
+            border-left: 2px solid #333; border-right: 2px solid #333;
+            overflow: hidden; transform: rotateX(20deg);
+        }
+
+        /* Lanes */
+        .lane-mark {
+            position: absolute; width: 2px; height: 100%; background: rgba(255,255,255,0.1);
+            left: 33.3%; 
+        }
+        .lane-mark-2 { left: 66.6%; }
+
+        /* Players */
+        .player {
+            position: absolute; bottom: 50px; width: 60px; height: 80px;
+            transition: left 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            border-radius: 10px; z-index: 50;
+        }
+        #p1 { background: var(--p1); box-shadow: 0 0 30px var(--p1); }
+        #p2 { background: var(--p2); box-shadow: 0 0 30px var(--p2); }
+
+        /* Obstacles */
+        .obstacle {
+            position: absolute; width: 30%; height: 40px; background: #ff3e3e;
+            box-shadow: 0 0 20px #ff3e3e; border-radius: 5px;
+        }
+
+        /* Score & Overlay */
+        .score { font-size: 3rem; position: absolute; bottom: 20px; width: 100%; text-align: center; }
+        #overlay {
+            position: fixed; inset: 0; background: #000; z-index: 1000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .start-btn { padding: 20px 60px; font-size: 2rem; background: #fff; border: none; border-radius: 50px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="overlay">
+    <h1 style="font-size: 4rem; letter-spacing: 10px;">CYBER RUNNER</h1>
+    <p style="color: #666; margin-bottom: 30px;">DODGE THE RED WALLS. STAY ALIVE.</p>
+    <button class="start-btn" onclick="startRace()">START RACE 🏎️</button>
+    <div style="margin-top: 30px; color: #444; display: flex; gap: 50px;">
+        <span>P1: [1][2][3] Keys</span>
+        <span>P2: [7][8][9] Numpad</span>
+    </div>
+</div>
+
+<div id="ui"><p id="timer">03:00</p></div>
+
+<div class="game-container">
+    <div class="track" id="p1-track">
+        <div class="lane-mark"></div><div class="lane-mark lane-mark-2"></div>
+        <div id="p1" class="player" style="left: 33.3%;"></div>
+        <div class="score" style="color: var(--p1)" id="p1-score">0</div>
+    </div>
+    <div class="track" id="p2-track">
+        <div class="lane-mark"></div><div class="lane-mark lane-mark-2"></div>
+        <div id="p2" class="player" style="left: 33.3%;"></div>
+        <div class="score" style="color: var(--p2)" id="p2-score">0</div>
+    </div>
+</div>
+
+<script>
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let gameActive = false, timeLeft = 180, p1Score = 0, p2Score = 0;
+let p1Lane = 1, p2Lane = 1; // 0, 1, 2
+const obstacles = [];
+
+function playSfx(freq, type, dur, vol=0.1) {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+}
+
+function startRace() {
+    audioCtx.resume();
+    document.getElementById('overlay').style.display = 'none';
+    gameActive = true;
+
+    // Background Techno Beat
+    setInterval(() => { if(gameActive) playSfx(60, 'square', 0.2, 0.05); }, 500);
+    
+    // Spawn Obstacles
+    setInterval(() => { if(gameActive) spawnObstacle(1); }, 1000);
+    setInterval(() => { if(gameActive) spawnObstacle(2); }, 1100);
+
+    const clock = setInterval(() => {
+        timeLeft--;
+        let m = Math.floor(timeLeft / 60), s = timeLeft % 60;
+        document.getElementById('timer').innerText = `${m}:${s < 10 ? '0'+s : s}`;
+        if(timeLeft <= 0) { gameActive = false; clearInterval(clock); finish(); }
+    }, 1000);
+
+    update();
+}
+
+function spawnObstacle(p) {
+    const lane = Math.floor(Math.random() * 3);
+    const obs = {
+        p: p, lane: lane, y: -100, speed: 5 + (Math.random() * 5),
+        dom: document.createElement('div')
+    };
+    obs.dom.className = 'obstacle';
+    obs.dom.style.left = (lane * 33.3) + '%';
+    document.getElementById(`p${p}-track`).appendChild(obs.dom);
+    obstacles.push(obs);
+}
+
+window.addEventListener('keydown', (e) => {
+    if(!gameActive) return;
+    
+    // Player 1: 1, 2, 3 keys
+    if(e.key === '1') movePlayer(1, 0);
+    if(e.key === '2') movePlayer(1, 1);
+    if(e.key === '3') movePlayer(1, 2);
+
+    // Player 2: Numpad 7, 8, 9
+    if(e.key === '7') movePlayer(2, 0);
+    if(e.key === '8') movePlayer(2, 1);
+    if(e.key === '9') movePlayer(2, 2);
+});
+
+function movePlayer(p, lane) {
+    if(p === 1) p1Lane = lane; else p2Lane = lane;
+    const el = document.getElementById(`p${p}`);
+    el.style.left = `calc(${lane * 33.3}% + 5px)`;
+    playSfx(200 + (lane * 100), 'sine', 0.1);
+}
+
+function update() {
+    if(!gameActive) return;
+
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+        const o = obstacles[i];
+        o.y += o.speed;
+        o.dom.style.top = o.y + 'px';
+
+        // Collision Check (Bottom area)
+        if(o.y > window.innerHeight - 150 && o.y < window.innerHeight - 50) {
+            let pLane = (o.p === 1) ? p1Lane : p2Lane;
+            if(o.lane === pLane) {
+                playSfx(100, 'sawtooth', 0.3);
+                if(o.p === 1) p1Score = Math.max(0, p1Score - 50); 
+                else p2Score = Math.max(0, p2Score - 50);
+                o.dom.remove();
+                obstacles.splice(i, 1);
+                continue;
+            }
+        }
+
+        // Pass obstacle (Point gained)
+        if(o.y > window.innerHeight) {
+            if(o.p === 1) p1Score += 10; else p2Score += 10;
+            o.dom.remove();
+            obstacles.splice(i, 1);
+        }
+    }
+
+    document.getElementById('p1-score').innerText = p1Score;
+    document.getElementById('p2-score').innerText = p2Score;
+    requestAnimationFrame(update);
+}
+
+function finish() {
+    const win = p1Score > p2Score ? "PLAYER 1 WINS!" : "PLAYER 2 WINS!";
+    alert(`RACE ENDED\n\n${win}\n\nScores: ${p1Score} - ${p2Score}`);
+    location.reload();
+}
+</script>
+</body>
+</html>

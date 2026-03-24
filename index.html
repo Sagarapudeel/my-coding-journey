@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>My Goals App</title>
+    <style>
+      body {
+        background-color: #f0f8ff;
+        font-family: Arial;
+        margin: 40px;
+      }
+
+      h1 { color: #1a5276; }
+
+      input {
+        padding: 10px;
+        font-size: 16px;
+        border: 2px solid #1a5276;
+        border-radius: 8px;
+        width: 300px;
+      }
+
+      button {
+        background-color: #1a5276;
+        color: white;
+        padding: 10px 20px;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        cursor: pointer;
+        margin: 5px;
+      }
+
+      button:hover { background-color: #2874a6; }
+
+      .item {
+        background-color: #d6eaf8;
+        padding: 10px 20px;
+        margin: 8px 0;
+        border-radius: 8px;
+        color: #1a5276;
+        font-size: 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .delete-btn {
+        background-color: #c0392b;
+        padding: 5px 10px;
+        font-size: 14px;
+      }
+
+      #count {
+        color: #2874a6;
+        font-size: 18px;
+        margin-top: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>My Goals App</h1>
+
+    <input type="text" id="goalInput" placeholder="Type a new goal..." />
+    <button onclick="addGoal()">Add Goal</button>
+    <button onclick="clearAll()" style="background-color: #c0392b;">Clear All</button>
+
+    <p id="count"></p>
+    <div id="output"></div>
+
+    <script>
+      let goals = ["Learn HTML", "Learn CSS", "Learn JavaScript"]
+
+      function displayGoals() {
+        let output = document.getElementById("output")
+        output.innerHTML = ""
+
+        for (let i = 0; i < goals.length; i++) {
+          output.innerHTML += `
+            <div class='item'>
+              <span>${i + 1}. ${goals[i]}</span>
+              <button class='delete-btn' onclick='deleteGoal(${i})'>Delete</button>
+            </div>
+          `
+        }
+
+        document.getElementById("count").innerText = "Total goals: " + goals.length
+      }
+
+      function addGoal() {
+        let input = document.getElementById("goalInput").value
+
+        if (input === "") {
+          alert("Please type a goal first!")
+          return
+        }
+
+        goals.push(input)
+        document.getElementById("goalInput").value = ""
+        displayGoals()
+      }
+
+      function deleteGoal(index) {
+        goals.splice(index, 1)
+        displayGoals()
+      }
+      function clearAll() {
+        goals = []
+        displayGoals()
+    }
+
+      displayGoals()
+    </script>
+  </body>
+</html>

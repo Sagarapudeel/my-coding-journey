@@ -1,0 +1,25 @@
+console.log("Hello from Node.js!")
+console.log("I am running on the server!")
+
+let name = "Hem Kumar Paudel"
+let age = 22
+
+console.log("My name is " + name)
+console.log("I am " + age + " years old")
+
+let goals = ["Learn HTML", "Learn CSS", "Learn JavaScript", "Build AI Agents"]
+
+for (let i = 0; i < goals.length; i++) {
+  console.log((i + 1) + ". " + goals[i])
+}
+```
+
+---
+
+**Now run it in terminal:**
+
+1. In VS Code press **Ctrl + `** (backtick key — top left of keyboard)
+2. A terminal opens inside VS Code
+3. Type this and press Enter:
+```
+node app.js
